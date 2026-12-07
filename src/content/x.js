@@ -1,7 +1,7 @@
-// X: adds a download button to the video player, right before picture-in-picture.
+// X: makes the "Download video" item in the player settings menu download the video.
 (() => {
   if (window.__osdXReady?.()) return;
-  const { alive, t, createDownloader, isolate, childOf, cleanClone, watch } = globalThis.__osd;
+  const { alive, createDownloader } = globalThis.__osd;
   window.__osdXReady = alive;
 
   const { collect, parseAll, mediaKey, postIdFromHref } = globalThis.__osdX;
@@ -135,62 +135,45 @@
     sendResponse({ ok: true });
   });
 
-  // Button in the player controls.
+  // X's own "Download video" in the player settings menu (Premium only). We take the
+  // click before X sees it, so it downloads instead of opening the Premium offer.
 
-  // X's download glyph style: 2px lines on a 24px grid.
-  const ICON = '<path d="M11 3h2v10.59l3.79-3.8 1.42 1.42L12 17.41l-6.21-6.2 1.42-1.42L11 13.59z"/><path d="M4 15h2v4h12v-4h2v6H4z"/>';
-  const PIP = 'svg[data-icon="icon-window-dock"]';
-  const FULLSCREEN = 'svg[data-icon="icon-expand"], svg[data-icon="icon-collapse"]';
+  const DOWNLOAD_WORDS = /download|t[ée]l[ée]charger|herunterladen|descargar|scarica|baixar|transferir/i;
+  const SETTINGS = 'svg[data-icon="icon-settings"]';
 
-  // Lowest box around the anchor that also holds another player button.
-  function controlsRow(anchor) {
-    let n = anchor.parentElement;
-    for (let depth = 0; n && depth < 6; depth++, n = n.parentElement) {
-      const others = [...n.querySelectorAll('button')].filter((b) => b !== anchor && !b.closest('[data-osd-x]'));
-      if (others.length) return n;
-    }
-    return null;
+  // The settings button that opened the menu, so we know which player it belongs to.
+  let lastSettings = null;
+  function onSettings(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    const button = e.target?.closest?.('button');
+    if (button?.querySelector(SETTINGS)) lastSettings = { button, time: Date.now() };
+  }
+  window.addEventListener('pointerdown', onSettings, true);
+  window.addEventListener('keydown', onSettings, true);
+
+  function downloadItem(target) {
+    if (!lastSettings?.button.isConnected || Date.now() - lastSettings.time > 120_000) return null;
+    const item = target?.closest?.('[role="menuitem"]');
+    return item && DOWNLOAD_WORDS.test(item.textContent) ? item : null;
   }
 
-  function buildButton(template) {
-    const button = cleanClone(template);
-    button.setAttribute('data-osd-x', '');
-    button.type = 'button';
-    button.tabIndex = 0;
-    button.setAttribute('aria-label', t('download'));
-    const svg = button.querySelector('svg');
-    if (svg) {
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.innerHTML = ICON;
-    }
-    isolate(button, () => downloadFrom(button));
-    return button;
+  function closeMenu() {
+    const esc = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', esc));
   }
 
-  function placeButton(anchor) {
-    const row = controlsRow(anchor);
-    if (!row) return;
-    const anchorItem = childOf(row, anchor);
-    const existing = row.querySelector(':scope > [data-osd-x]');
-    if (existing) {
-      if (existing.nextElementSibling !== anchorItem) row.insertBefore(existing, anchorItem);
-      return;
-    }
-    // Settings is a plain button (PiP and full screen can sit under an inert link on timelines).
-    const template = row.querySelector('svg[data-icon="icon-settings"]')?.closest('button') ?? anchor;
-    row.insertBefore(buildButton(template), anchorItem);
+  function take(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (!downloadItem(e.target)) return;
+    e.stopImmediatePropagation();
+    // Cancelling a press would also cancel the click that follows it.
+    if (e.type !== 'click' && e.type !== 'keydown') return;
+    e.preventDefault();
+    const { button } = lastSettings;
+    closeMenu();
+    downloadFrom(button);
   }
-
-  function update() {
-    for (const icon of document.querySelectorAll(`${PIP}, ${FULLSCREEN}`)) {
-      const anchor = icon.closest('button');
-      if (!anchor || anchor.closest('[data-osd-x]') || !videoNear(anchor)) continue;
-      // Full screen is only used when the player has no picture-in-picture button.
-      if (!icon.matches(PIP) && controlsRow(anchor)?.querySelector(PIP)) continue;
-      placeButton(anchor);
-    }
+  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(type, take, { capture: true, passive: false });
   }
-
-  watch(update);
 })();
