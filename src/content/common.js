@@ -14,6 +14,7 @@
   const STRINGS = {
     en: {
       download: 'Download',
+      downloadVideo: 'Download video',
       preparing: 'Preparing video…',
       downloading: 'Downloading video… {p}%',
       joining: 'Saving video…',
@@ -29,6 +30,7 @@
     },
     fr: {
       download: 'Télécharger',
+      downloadVideo: 'Télécharger la vidéo',
       preparing: 'Préparation de la vidéo…',
       downloading: 'Téléchargement de la vidéo… {p} %',
       joining: 'Enregistrement de la vidéo…',
@@ -42,10 +44,10 @@
       failed: 'Téléchargement impossible : {e}',
       reload: 'L’extension a été mise à jour. Rechargez la page pour télécharger.',
     },
-    es: { download: 'Descargar', preparing: 'Preparando video…', downloading: 'Descargando video… {p} %', joining: 'Guardando video…', started: 'Descarga iniciada ({q})', saved: 'Video guardado ({q})', image: 'Descarga de la imagen iniciada', busy: 'Ya se está descargando', noTarget: 'Abre primero un pin o un post con video', noMedia: 'No hay nada que descargar aquí', external: 'Este video está alojado en otro sitio y no se puede descargar aquí', failed: 'No se pudo descargar: {e}', reload: 'La extensión se actualizó. Recarga la página para descargar.' },
-    de: { download: 'Herunterladen', preparing: 'Video wird vorbereitet…', downloading: 'Video wird heruntergeladen… {p} %', joining: 'Video wird gespeichert…', started: 'Download gestartet ({q})', saved: 'Video gespeichert ({q})', image: 'Bild-Download gestartet', busy: 'Wird bereits heruntergeladen', noTarget: 'Öffne zuerst einen Pin oder einen Post mit Video', noMedia: 'Hier gibt es nichts zum Herunterladen', external: 'Dieses Video liegt auf einer anderen Website und kann hier nicht heruntergeladen werden', failed: 'Download fehlgeschlagen: {e}', reload: 'Die Erweiterung wurde aktualisiert. Lade die Seite neu, um herunterzuladen.' },
-    it: { download: 'Scarica', preparing: 'Preparazione del video…', downloading: 'Download del video… {p}%', joining: 'Salvataggio del video…', started: 'Download avviato ({q})', saved: 'Video salvato ({q})', image: 'Download dell’immagine avviato', busy: 'Download già in corso', noTarget: 'Apri prima un pin o un post con un video', noMedia: 'Niente da scaricare qui', external: 'Questo video è ospitato su un altro sito e non può essere scaricato qui', failed: 'Impossibile scaricare: {e}', reload: 'L’estensione è stata aggiornata. Ricarica la pagina per scaricare.' },
-    pt: { download: 'Baixar', preparing: 'Preparando vídeo…', downloading: 'Baixando vídeo… {p}%', joining: 'Salvando vídeo…', started: 'Download iniciado ({q})', saved: 'Vídeo salvo ({q})', image: 'Download da imagem iniciado', busy: 'Já está sendo baixado', noTarget: 'Abra primeiro um pin ou um post com vídeo', noMedia: 'Nada para baixar aqui', external: 'Este vídeo está hospedado em outro site e não pode ser baixado aqui', failed: 'Não foi possível baixar: {e}', reload: 'A extensão foi atualizada. Recarregue a página para baixar.' },
+    es: { download: 'Descargar', downloadVideo: 'Descargar video', preparing: 'Preparando video…', downloading: 'Descargando video… {p} %', joining: 'Guardando video…', started: 'Descarga iniciada ({q})', saved: 'Video guardado ({q})', image: 'Descarga de la imagen iniciada', busy: 'Ya se está descargando', noTarget: 'Abre primero un pin o un post con video', noMedia: 'No hay nada que descargar aquí', external: 'Este video está alojado en otro sitio y no se puede descargar aquí', failed: 'No se pudo descargar: {e}', reload: 'La extensión se actualizó. Recarga la página para descargar.' },
+    de: { download: 'Herunterladen', downloadVideo: 'Video herunterladen', preparing: 'Video wird vorbereitet…', downloading: 'Video wird heruntergeladen… {p} %', joining: 'Video wird gespeichert…', started: 'Download gestartet ({q})', saved: 'Video gespeichert ({q})', image: 'Bild-Download gestartet', busy: 'Wird bereits heruntergeladen', noTarget: 'Öffne zuerst einen Pin oder einen Post mit Video', noMedia: 'Hier gibt es nichts zum Herunterladen', external: 'Dieses Video liegt auf einer anderen Website und kann hier nicht heruntergeladen werden', failed: 'Download fehlgeschlagen: {e}', reload: 'Die Erweiterung wurde aktualisiert. Lade die Seite neu, um herunterzuladen.' },
+    it: { download: 'Scarica', downloadVideo: 'Scarica video', preparing: 'Preparazione del video…', downloading: 'Download del video… {p}%', joining: 'Salvataggio del video…', started: 'Download avviato ({q})', saved: 'Video salvato ({q})', image: 'Download dell’immagine avviato', busy: 'Download già in corso', noTarget: 'Apri prima un pin o un post con un video', noMedia: 'Niente da scaricare qui', external: 'Questo video è ospitato su un altro sito e non può essere scaricato qui', failed: 'Impossibile scaricare: {e}', reload: 'L’estensione è stata aggiornata. Ricarica la pagina per scaricare.' },
+    pt: { download: 'Baixar', downloadVideo: 'Baixar vídeo', preparing: 'Preparando vídeo…', downloading: 'Baixando vídeo… {p}%', joining: 'Salvando vídeo…', started: 'Download iniciado ({q})', saved: 'Vídeo salvo ({q})', image: 'Download da imagem iniciado', busy: 'Já está sendo baixado', noTarget: 'Abra primeiro um pin ou um post com vídeo', noMedia: 'Nada para baixar aqui', external: 'Este vídeo está hospedado em outro site e não pode ser baixado aqui', failed: 'Não foi possível baixar: {e}', reload: 'A extensão foi atualizada. Recarregue a página para baixar.' },
   };
   const lang = (document.documentElement.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
   const S = STRINGS[lang] ?? STRINGS.en;

@@ -1,5 +1,5 @@
-// Loads the extension on a fake pinterest.com pin page (same test ids as the real
-// action bar), clicks the download button and checks the saved files.
+// Loads the extension on a fake pinterest.com pin page (same test ids and menu roles
+// as the real one), opens "…", clicks "Download video" and checks the saved file.
 // Usage: node test/pinterest-e2e.cjs <browser.exe> <pinimg .m3u8> <pinimg original image> <download dir> (needs playwright)
 
 const { chromium } = require('playwright');
@@ -23,6 +23,9 @@ const PAGE = (id, media) => `<!doctype html><html lang="en"><head><meta charset=
   .ib:hover { background: #e9e9e9; }
   .icon { fill: currentColor; }
   .save { background: #e60023; color: #fff; border: 0; border-radius: 24px; padding: 12px 16px; }
+  .menu { position: absolute; background: #fff; border-radius: 16px; box-shadow: 0 0 8px rgba(0,0,0,.2); padding: 8px; width: 220px; }
+  .menu [role=menuitem] { padding: 8px; border-radius: 8px; cursor: pointer; }
+  .menu [role=menuitem]:hover { background: #eee; }
 </style></head>
 <body><div data-test-id="pdp-container"><div class="closeup">
   <div data-test-id="closeup-visual-container" class="visual">${media}</div>
@@ -39,8 +42,24 @@ const PAGE = (id, media) => `<!doctype html><html lang="en"><head><meta charset=
 <script>
   // Like the real site, the feed arrives through a fetch JSON response.
   fetch('/resource/UserHomefeedResource/get/').then(r => r.json());
-  // Pinterest re-renders the bar when its menus open.
-  document.querySelector('[aria-label="More options"]').addEventListener('click', (e) => e.currentTarget.setAttribute('aria-expanded', 'true'));
+  // Like Pinterest: the menu is added to the page a moment after "…" is clicked.
+  // Image pins carry Pinterest's own "Download image", video pins don't.
+  let open = null;
+  const more = document.querySelector('[aria-label="More options"]');
+  const close = () => { open?.remove(); open = null; more.setAttribute('aria-expanded', 'false'); };
+  more.addEventListener('click', () => {
+    if (open) return close();
+    more.setAttribute('aria-expanded', 'true');
+    const r = more.getBoundingClientRect();
+    open = document.createElement('div');
+    open.className = 'menu';
+    open.style.left = r.left + 'px';
+    open.style.top = (r.bottom + scrollY) + 'px';
+    const image = document.querySelector('video') ? '' : '<div><div role="menuitem" class="mi" data-test-id="pin-action-dropdown-download"><span>Download image</span></div></div>';
+    open.innerHTML = '<div role="menu">' + image + '<div><div role="menuitem" class="mi"><span>Add to collage</span></div></div><div><div role="menuitem" class="mi"><span>Report Pin</span></div></div></div>';
+    setTimeout(() => document.body.append(open), 30);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   window.__pageClicks = 0;
   document.addEventListener('click', () => window.__pageClicks++);
 </script></body></html>`;
@@ -94,55 +113,58 @@ const pinJson = (data) => JSON.stringify({ resource_response: { data } });
     return null;
   }
 
+  // A finished download can abort the next page load; try again once.
+  async function open(url) {
+    try {
+      await page.goto(url);
+    } catch (e) {
+      if (!/ERR_ABORTED/.test(e.message)) throw e;
+      await page.waitForTimeout(500);
+      await page.goto(url);
+    }
+  }
+
   async function runPin(id, label, { kind, useKeyboard = false, navigate = false } = {}) {
     if (navigate) {
       // In-app navigation: same page, new address.
       await page.evaluate((pinId) => history.pushState({}, '', `/pin/${pinId}/`), id);
     } else {
-      await page.goto(`https://www.pinterest.com/pin/${id}/`);
+      await open(`https://www.pinterest.com/pin/${id}/`);
     }
-    const button = page.locator('[data-test-id="osd-download"]');
-    await button.waitFor({ timeout: 5000 });
+    await page.waitForTimeout(300);
+    await page.click('[aria-label="More options"]');
+    const item = page.locator('[data-test-id="osd-download"]');
+    if (kind === 'image') {
+      await page.waitForTimeout(1500);
+      const menu = await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.trim()));
+      check(`${label}: no video item, Pinterest's own stays`, (await item.count()) === 0 && menu[0] === 'Download image', JSON.stringify(menu));
+      await page.keyboard.press('Escape');
+      return null;
+    }
+    await item.waitFor({ timeout: 5000 });
     const layout = await page.evaluate(() => {
-      const b = document.querySelector('[data-test-id="osd-download"]');
-      const item = b.closest('[data-osd-pin]');
-      const share = document.querySelector('[aria-label="Send"]');
-      const r = b.getBoundingClientRect();
-      return {
-        count: document.querySelectorAll('[data-osd-pin]').length,
-        before: item.nextElementSibling?.getAttribute('data-test-id'),
-        after: item.previousElementSibling?.getAttribute('data-test-id'),
-        sameClass: b.className === share.className,
-        tag: b.tagName,
-        label: b.getAttribute('aria-label'),
-        size: `${Math.round(r.width)}x${Math.round(r.height)}`,
-        popup: b.hasAttribute('aria-haspopup'),
-      };
+      const menu = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.trim());
+      const ours = document.querySelector('[data-test-id="osd-download"]');
+      const theirs = document.querySelector('[role="menuitem"]:not([data-test-id="osd-download"])');
+      return { menu, count: document.querySelectorAll('[data-osd-pin]').length, role: ours.getAttribute('role'), tab: ours.tabIndex, sameClass: ours.className === theirs.className };
     });
-    check(`${label}: button between share and "…"`, layout.count === 1 && layout.before === 'closeup-more-options' && layout.after === 'closeup-share-button', JSON.stringify(layout));
-    check(`${label}: looks like Pinterest's share button`, layout.sameClass && layout.tag === 'BUTTON' && layout.label === 'Download' && layout.size === '48x48' && !layout.popup);
+    check(`${label}: "Download video" first in the "…" menu, or right after "Download image"`, layout.count === 1 && layout.menu.indexOf('Download video') === (layout.menu[0] === 'Download image' ? 1 : 0) && layout.role === 'menuitem' && layout.tab === 0 && layout.sameClass, JSON.stringify(layout));
 
     const known = new Set((await sw.evaluate(() => chrome.downloads.search({}))).map((d) => d.id));
     const clicksBefore = await page.evaluate(() => window.__pageClicks);
     if (useKeyboard) {
-      await page.focus('[aria-label="Send"]');
-      await page.keyboard.press('Tab');
-      const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-test-id'));
-      check(`${label}: reachable with Tab after share`, focused === 'osd-download', focused);
+      await item.focus();
       await page.keyboard.press('Enter');
     } else {
-      await button.click();
+      await item.click();
     }
+    const menuGone = await page.waitForFunction(() => !document.querySelector('[role="menu"]'), null, { timeout: 2000 }).then(() => true, () => false);
+    check(`${label}: menu closes after the click`, menuGone);
     const clicksAfter = await page.evaluate(() => window.__pageClicks);
     check(`${label}: click doesn't reach Pinterest's handlers`, clicksAfter === clicksBefore);
     const done = await waitDownload(known);
     const toast = await page.evaluate(() => document.querySelector('[data-osd-toast]')?.shadowRoot.querySelector('.label').textContent);
     if (!done || done.state !== 'complete') return check(`${label}: download completed`, false, `toast="${toast}" ${JSON.stringify(done)}`);
-    if (kind === 'image') {
-      check(`${label}: full-size image saved`, done.url === imageUrl && /^image\//.test(done.mime) && done.fileSize > 10000, `${done.url} ${done.mime} ${done.fileSize} bytes`);
-      check(`${label}: toast says image`, /image/i.test(toast || ''), toast);
-      return null;
-    }
     const target = path.join(downloadDir, `${label.replace(/[^a-z0-9]+/gi, '-')}.mp4`);
     fs.copyFileSync(done.filename, target);
     check(`${label}: video saved`, done.fileSize > 100000 && done.mime === 'video/mp4', `${done.fileSize} bytes -> ${target}`);
@@ -155,8 +177,8 @@ const pinJson = (data) => JSON.stringify({ resource_response: { data } });
   await runPin('222', 'API video pin with dead MP4', { kind: 'video', useKeyboard: true });
   await runPin('333', 'image pin', { kind: 'image' });
   await runPin('444', 'image pin from page only', { kind: 'image' });
-  await page.goto('https://www.pinterest.com/pin/111/');
-  await runPin('333', 'in-app navigation to image pin', { kind: 'image', navigate: true });
+  await open('https://www.pinterest.com/pin/333/');
+  await runPin('222', 'in-app navigation to video pin', { kind: 'video', navigate: true });
 
   // The saved file must play in the browser with both picture and sound.
   if (first) {
@@ -174,15 +196,6 @@ const pinJson = (data) => JSON.stringify({ resource_response: { data } });
     await player.close();
   }
 
-  // Bar screenshot for a visual check.
-  await page.goto('https://www.pinterest.com/pin/333/');
-  await page.locator('[data-test-id="osd-download"]').hover();
-  await page.locator('[data-test-id="closeupActionBar"]').screenshot({ path: path.join(downloadDir, 'pinterest-bar.png') });
-
-  // Pages that aren't pins get no button.
-  await page.goto('https://www.pinterest.com/');
-  await page.waitForTimeout(800);
-  check('home page: no button', (await page.locator('[data-test-id="osd-download"]').count()) === 0);
 
   await context.close();
   const failed = results.filter((r) => !r).length;

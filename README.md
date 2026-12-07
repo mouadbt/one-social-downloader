@@ -6,7 +6,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-yellow.svg)](LICENSE)
 ![No Tracking](https://img.shields.io/badge/tracking-none-lightgrey)
 
-A simple Chrome extension to download from Pinterest and X. It adds a download button right where you need it: next to share on a Pinterest pin, and in the X video player next to picture-in-picture. Each button uses the site's own look. Videos are saved as MP4 with sound in the highest quality available, Pinterest images in full size. Works on Chrome, Brave, Edge and other Chromium browsers.
+A simple Chrome extension to download from Pinterest and X. It adds "Download video" to the "…" menu of Pinterest video pins, and a download button in the X video player next to picture-in-picture. Both use the site's own look. Videos are saved as MP4 with sound in the highest quality available. Works on Chrome, Brave, Edge and other Chromium browsers.
 
 Free and open-source under AGPL-3.0.
 
@@ -22,10 +22,9 @@ Free and open-source under AGPL-3.0.
 
 ## Features
 
-- **One Click, No Menus**: The download button sits in plain sight, never inside a "…" menu.
-- **Pinterest**: On an open pin, the button sits between share and "…". It saves the video on video pins and the full-size image on image pins.
+- **Pinterest**: "Download video" sits in the pin's "…" menu, on an open pin or in the grid. Image pins already have Pinterest's own "Download image" there.
 - **X**: In every video player, the button sits right before picture-in-picture and saves the best MP4 of the video or GIF.
-- **Native Look**: The button is copied from the site's own buttons, so it has the same size, colors, hover and dark mode.
+- **Native Look**: The menu item and the button are copied from the site's own, so they have the same size, colors, hover and dark mode.
 - **Highest Quality**: Always picks the biggest resolution the site has.
 - **Video + Sound in One File**: Pinterest stores picture and sound separately, the extension joins them into a normal MP4 (no re-encoding, no quality loss).
 - **Fallbacks**: If the best source fails, it tries the next one instead of giving up.
@@ -54,7 +53,7 @@ Free and open-source under AGPL-3.0.
 
 **Pinterest**
 1. Open a pin.
-2. Click the download button next to share.
+2. Click "…", then "Download video".
 
 **X**
 1. Hover a video in a post or in your timeline.

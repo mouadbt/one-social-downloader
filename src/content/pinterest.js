@@ -1,8 +1,8 @@
-// Pinterest: adds a download button next to share and "…" on an open pin.
-// It saves the video when the pin has one, otherwise the full-size image.
+// Pinterest: adds "Download video" to a video pin's "…" menu, next to Pinterest's own
+// "Download image". The toolbar icon and right-click menu also save image pins.
 (() => {
   if (window.__osdPinterestReady?.()) return;
-  const { alive, t, createDownloader, isolate, commonParent, childOf, cleanClone, watch } = globalThis.__osd;
+  const { alive, t, createDownloader, cleanClone } = globalThis.__osd;
   window.__osdPinterestReady = alive;
 
   const { collect, pinIdFromHref, VIDEO_URL } = globalThis.__osdPinterest;
@@ -129,108 +129,189 @@
 
   const pinIdFromUrl = () => pinIdFromHref(location.pathname);
 
+  const GRID_ITEM = '[data-grid-item], [data-test-id="pin"], [data-test-id="pinWrapper"], [role="listitem"]';
+
+  function linkIds(el) {
+    const ids = new Set();
+    const own = el.matches?.('a[href*="/pin/"]') ? [el] : [];
+    for (const a of [...own, ...el.querySelectorAll('a[href*="/pin/"]')]) {
+      const id = pinIdFromHref(a.getAttribute('href'));
+      if (id) ids.add(id);
+      if (ids.size > 1) break;
+    }
+    return ids;
+  }
+
+  // Which pin a click belongs to: a grid tile, or the open pin.
+  function resolvePin(el) {
+    if (!el?.closest) return null;
+    const tagged = el.closest('[data-test-pin-id]');
+    if (tagged) return { id: tagged.getAttribute('data-test-pin-id'), scope: tagged };
+    const item = el.closest(GRID_ITEM);
+    if (item) {
+      const ids = linkIds(item);
+      if (ids.size === 1) return { id: [...ids][0], scope: item };
+    }
+    const urlId = pinIdFromUrl();
+    if (urlId && !item) return { id: urlId, scope: null };
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const ids = linkIds(n);
+      if (ids.size === 1) return { id: [...ids][0], scope: n };
+      if (ids.size > 1) break;
+    }
+    return urlId ? { id: urlId, scope: null } : null;
+  }
+
   // Toolbar icon and right-click menu.
+  let lastContext = null;
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type !== 'trigger') return;
     const fromContext = msg.source === 'context' && lastContext && Date.now() - lastContext.time < 30_000;
-    const id = fromContext ? lastContext.id : pinIdFromUrl();
-    download(id, fromContext ? lastContext.scope : null);
+    const target = fromContext ? lastContext.target : { id: pinIdFromUrl(), scope: null };
+    download(target?.id, target?.scope);
     sendResponse({ ok: true });
   });
-
-  let lastContext = null;
   document.addEventListener('contextmenu', (e) => {
-    const tile = e.target?.closest?.('[data-test-pin-id], [data-grid-item], [data-test-id="pin"]');
-    const link = tile?.querySelector('a[href*="/pin/"]') ?? e.target?.closest?.('a[href*="/pin/"]');
-    const id = tile?.getAttribute('data-test-pin-id') || pinIdFromHref(link?.getAttribute('href')) || pinIdFromUrl();
-    lastContext = { id, scope: tile, time: Date.now() };
+    lastContext = { target: resolvePin(e.target), time: Date.now() };
   }, true);
 
-  // Button in the open pin's action bar.
+  // "Download video" in the pin's "…" menu.
 
-  const BAR = '[data-test-id="closeupActionBar"], [data-test-id="closeup-action-bar"], [data-test-id="closeup-action-items"]';
-  const MORE = '[data-test-id="closeup-more-options"], [data-test-id="closeup-action-bar-button"]';
-  const SHARE = '[data-test-id="closeup-share-button"], [data-test-id="share-button"]';
-  const GRID = '[data-test-id="pin"], [data-grid-item], [data-test-id="relatedPins"]';
+  // Words from Pinterest's own pin menu, used to recognise it.
+  const PIN_MENU_WORDS = /download|hide|report|embed|see (more|less)|t[ée]l[ée]charger|masquer|signaler|int[ée]grer|herunterladen|ausblenden|melden|einbetten|descargar|ocultar|denunciar|insertar|scarica|nascondi|segnala|incorpora|baixar|transferir|incorporar/i;
+  const DOWNLOAD_WORDS = /download|t[ée]l[ée]charger|herunterladen|descargar|scarica|baixar|transferir/i;
+  const MENU = '[role="menu"], [role="listbox"], [data-test-id*="dropdown" i], [data-test-id*="popover" i]';
+  const ITEM = '[role="menuitem"], [role="option"], [data-test-id^="pin-action-dropdown"]';
 
-  const iconButtons = (root) => [...root.querySelectorAll('button, [role="button"]')].filter((b) => b.querySelector('svg') && !b.textContent.trim() && !b.closest('[data-osd-pin]'));
+  let lastPress = null;
+  function onPress(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target?.closest?.('button, [role="button"], a, [tabindex]');
+    if (!el || el.closest('[data-osd-pin]')) return;
+    lastPress = { trigger: el, target: resolvePin(el), time: Date.now() };
+  }
+  document.addEventListener('pointerdown', onPress, true);
+  document.addEventListener('keydown', onPress, true);
 
-  // Icon-only buttons that open a menu; the last one is "…".
-  function findMore(bar) {
-    const tagged = bar.querySelector(MORE);
-    if (tagged) return tagged;
-    const popups = iconButtons(bar).filter((b) => b.hasAttribute('aria-haspopup') || b.hasAttribute('aria-expanded'));
-    return popups.at(-1) ?? null;
+  function menuItems(menu) {
+    let items = [...menu.querySelectorAll(ITEM)];
+    if (items.length < 2) items = [...menu.querySelectorAll('button, a[href], [role="button"]')].filter((b) => b.textContent.trim());
+    return items.filter((i) => !i.closest('[data-osd-pin]'));
   }
 
-  function findShare(bar, more) {
-    const tagged = bar.querySelector(SHARE);
-    if (tagged) return tagged;
-    const buttons = iconButtons(bar).filter((b) => !more.contains(b));
-    return buttons.at(-1) ?? null;
+  function isPinMenu(items, trigger) {
+    if (items.some((i) => (i.getAttribute('data-test-id') || '').startsWith('pin-action'))) return true;
+    if (items.some((i) => PIN_MENU_WORDS.test(i.textContent))) return true;
+    // Icon-only "…" button that opens a popup.
+    return !trigger.textContent.trim() && (trigger.hasAttribute('aria-haspopup') || trigger.hasAttribute('aria-expanded'));
   }
 
-  // Gestalt-style download glyph, filled like Pinterest's own icons.
-  const ICON = '<path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v9.38l3.44-3.44a1.5 1.5 0 0 1 2.12 2.12l-6 6a1.5 1.5 0 0 1-2.12 0l-6-6a1.5 1.5 0 1 1 2.12-2.12l3.44 3.44V3.5A1.5 1.5 0 0 1 12 2"/><path d="M3.5 17A1.5 1.5 0 0 1 5 18.5v.5h14v-.5a1.5 1.5 0 0 1 3 0v1a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 19.5v-1A1.5 1.5 0 0 1 3.5 17"/>';
-
-  function buildButton(template) {
-    const item = cleanClone(template);
-    item.setAttribute('data-osd-pin', '');
-    const button = item.matches('button, [role="button"]') ? item : item.querySelector('button, [role="button"]') ?? item;
-    if (button.tagName !== 'BUTTON') button.setAttribute('role', 'button');
-    if (button.tagName === 'BUTTON') button.type = 'button';
-    button.tabIndex = 0;
-    button.setAttribute('aria-label', t('download'));
-    button.setAttribute('data-test-id', 'osd-download');
-    const svgs = item.querySelectorAll('svg');
-    for (const extra of [...svgs].slice(1)) extra.remove();
-    const svg = svgs[0];
-    if (svg) {
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.innerHTML = ICON;
+  const pending = new WeakSet();
+  function considerMenu(menu) {
+    if (!lastPress || Date.now() - lastPress.time > 4000) return;
+    if (pending.has(menu) || menu.querySelector('[data-osd-pin]') || menu.closest('[data-osd-pin]')) return;
+    const { trigger, target } = lastPress;
+    if (!target?.id || menu.contains(trigger)) return;
+    const items = menuItems(menu);
+    if (items.length < 2 || !isPinMenu(items, trigger)) return;
+    pending.add(menu);
+    if (cache.get(target.id)?.blocks.length || (target.scope ?? document).querySelector('video')) {
+      addItem(menu, items, target, trigger);
+      return;
     }
-    // Drop counts or labels copied from the template.
-    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
-    const texts = [];
-    while (walker.nextNode()) texts.push(walker.currentNode);
-    for (const n of texts) n.remove();
-    isolate(item, () => {
-      const id = pinIdFromUrl();
-      const scope = item.closest('[data-test-id="pdp-container"], [data-test-id="closeup-body"]') ?? document;
-      download(id, scope);
+    // Unknown pin: look it up while the menu is open. Image pins keep Pinterest's own item only.
+    getPin(target.id, target.scope).then((pin) => {
+      if (pin?.blocks.length && menu.isConnected) addItem(menu, menuItems(menu), target, trigger);
     });
-    return item;
   }
 
-  function placeButton(bar) {
-    const more = findMore(bar);
-    if (!more) return false;
-    const share = findShare(bar, more);
-    const row = share ? commonParent(share, more) : more.parentElement;
-    if (!row) return false;
-    const moreItem = childOf(row, more);
-    const existing = row.querySelector(':scope > [data-osd-pin]');
-    if (existing) {
-      if (existing.nextElementSibling !== moreItem) row.insertBefore(existing, moreItem);
-      return true;
+  // Outermost wrapper that holds only this item.
+  function rowOf(item, menu) {
+    let row = item;
+    while (row.parentElement && row.parentElement !== menu && row.parentElement.children.length === 1) row = row.parentElement;
+    return row;
+  }
+
+  function setLabel(root, label) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) texts.push(walker.currentNode);
+    if (!texts.length) {
+      root.append(label);
+      return;
     }
-    // Copy the share button so the new one gets Pinterest's exact size, colors and hover.
-    const template = share ? childOf(row, share) : moreItem;
-    row.insertBefore(buildButton(template), moreItem);
-    return true;
+    const main = texts.reduce((a, b) => (b.nodeValue.trim().length > a.nodeValue.trim().length ? b : a));
+    main.nodeValue = label;
+    for (const n of texts) if (n !== main) n.remove();
   }
 
-  function update() {
-    if (!pinIdFromUrl()) return;
-    const bars = [...document.querySelectorAll(BAR)].filter((b) => !b.closest(GRID));
-    // Nested bars: try the innermost first, then its parents.
-    const done = [];
-    for (const bar of bars.reverse()) {
-      if (done.some((d) => bar.contains(d))) continue;
-      if (placeButton(bar)) done.push(bar);
+  function ensureFocusStyle() {
+    if (document.getElementById('osd-focus-style')) return;
+    const style = document.createElement('style');
+    style.id = 'osd-focus-style';
+    style.textContent = '[data-osd-pin] [role="menuitem"]:focus-visible, [data-osd-pin][role="menuitem"]:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }';
+    (document.head || document.documentElement).append(style);
+  }
+
+  function closeMenu(menu, trigger) {
+    const esc = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', esc));
+    document.dispatchEvent(new KeyboardEvent('keydown', esc));
+    setTimeout(() => {
+      if (menu.isConnected && trigger?.isConnected && trigger.getAttribute('aria-expanded') === 'true') trigger.click();
+    }, 150);
+  }
+
+  function addItem(menu, items, target, trigger) {
+    if (!items.length || menu.querySelector('[data-osd-pin]')) return;
+    ensureFocusStyle();
+    // Copy an item that isn't hovered or focused, so the copy starts in its resting style.
+    const calm = items.filter((i) => i !== document.activeElement && !i.contains(document.activeElement) && !i.matches(':hover'));
+    const pool = calm.length ? calm : items;
+    const template = pool.find((i) => DOWNLOAD_WORDS.test(i.textContent)) ?? pool[0];
+    const anchor = rowOf(items.find((i) => DOWNLOAD_WORDS.test(i.textContent)) ?? items[0], menu);
+
+    const row = cleanClone(rowOf(template, menu));
+    row.setAttribute('data-osd-pin', '');
+    const clickable = row.matches(ITEM) ? row : row.querySelector(ITEM) ?? row.querySelector('button, a, [role="button"]') ?? row;
+    clickable.setAttribute('role', 'menuitem');
+    clickable.setAttribute('tabindex', '0');
+    clickable.setAttribute('data-test-id', 'osd-download');
+    if (clickable.tagName === 'A') clickable.setAttribute('href', '#');
+    if (clickable.tagName === 'BUTTON') clickable.type = 'button';
+    setLabel(clickable, t('downloadVideo'));
+
+    const activate = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu(menu, trigger);
+      download(target.id, target.scope);
+    };
+    // Keep Pinterest's handlers from seeing a click on the copied item.
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup']) row.addEventListener(type, (e) => e.stopPropagation());
+    row.addEventListener('click', activate);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') activate(e);
+    });
+    // Right after Pinterest's "Download image", or first.
+    anchor.parentElement.insertBefore(row, DOWNLOAD_WORDS.test(anchor.textContent) ? anchor.nextSibling : anchor);
+  }
+
+  const observer = new MutationObserver((records) => {
+    if (!lastPress || Date.now() - lastPress.time > 4000) return;
+    if (!alive()) {
+      observer.disconnect();
+      return;
     }
-  }
-
-  watch(update);
+    for (const r of records) {
+      for (const node of r.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches(MENU)) considerMenu(node);
+        for (const m of node.querySelectorAll(MENU)) considerMenu(m);
+        // Menu without a known role.
+        if (node.querySelectorAll(ITEM).length >= 2) considerMenu(node.closest(MENU) ?? node);
+      }
+    }
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
 })();
