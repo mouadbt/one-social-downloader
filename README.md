@@ -11,6 +11,7 @@ A simple Chrome extension to download from Pinterest and X. It adds "Download vi
 Free and open-source under AGPL-3.0.
 
 ## Table of Contents
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -19,6 +20,16 @@ Free and open-source under AGPL-3.0.
 - [Permissions](#permissions)
 - [Privacy](#privacy)
 - [License](#license)
+
+## Screenshots
+
+**X**: the download button sits right after Bookmark.
+
+<img src="screenshots/x-download-button.png" alt="Download button after Bookmark under an X post with a video" width="600">
+
+**Pinterest**: "Download video" in the pin's "…" menu.
+
+<img src="screenshots/pinterest-download-video.png" alt="Download video item in the Pinterest pin menu" width="600">
 
 ## Features
 
