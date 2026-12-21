@@ -6,7 +6,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-yellow.svg)](LICENSE)
 ![No Tracking](https://img.shields.io/badge/tracking-none-lightgrey)
 
-A simple Chrome extension to download from Pinterest and X. It adds "Download video" to the "…" menu of Pinterest video pins, and a download button in the X video player next to picture-in-picture. Both use the site's own look. Videos are saved as MP4 with sound in the highest quality available. Works on Chrome, Brave, Edge and other Chromium browsers.
+A simple Chrome extension to download from Pinterest and X. It adds "Download video" to the "…" menu of Pinterest video pins, and a download button to the action bar of X video posts, right after Bookmark. Both use the site's own look. Videos are saved as MP4 with sound in the highest quality available. Works on Chrome, Brave, Edge and other Chromium browsers.
 
 Free and open-source under AGPL-3.0.
 
@@ -23,7 +23,7 @@ Free and open-source under AGPL-3.0.
 ## Features
 
 - **Pinterest**: "Download video" sits in the pin's "…" menu, on an open pin or in the grid. Image pins already have Pinterest's own "Download image" there.
-- **X**: In every video player, the button sits right before picture-in-picture and saves the best MP4 of the video or GIF.
+- **X**: On every post with a video or GIF, a download button sits in the action bar right after Bookmark and saves the best MP4 of each video in the post.
 - **Native Look**: The menu item and the button are copied from the site's own, so they have the same size, colors, hover and dark mode.
 - **Highest Quality**: Always picks the biggest resolution the site has.
 - **Video + Sound in One File**: Pinterest stores picture and sound separately, the extension joins them into a normal MP4 (no re-encoding, no quality loss).
@@ -57,7 +57,7 @@ Free and open-source under AGPL-3.0.
 
 **X**
 1. Hover a video in a post or in your timeline.
-2. Click the download button in the player, right before picture-in-picture.
+2. Click the download button under the post, right after Bookmark.
 
 ## How It Works
 
