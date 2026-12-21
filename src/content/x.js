@@ -1,4 +1,5 @@
-// X: makes the "Download video" item in the player settings menu download the video.
+// X: a download button in each video post's action bar, plus X's Premium
+// "Download video" item in the player settings menu.
 (() => {
   if (window.__osdXReady?.()) return;
   const { alive, createDownloader } = globalThis.__osd;
@@ -134,6 +135,70 @@
     else download(null, postIdFromHref(location.pathname), null);
     sendResponse({ ok: true });
   });
+
+  // Download button in the action bar of each post with a video, a copy of X's
+  // Bookmark button placed right after it. Logged-in X still serves the older web
+  // app, which has no player icons to hook into, so this is the main way in.
+
+  const { isolate, cleanClone, watch, t } = globalThis.__osd;
+  const ICON = 'M12 16.41l-5.7-5.7 1.41-1.42L11 12.59V3h2v9.59l3.29-3.3 1.41 1.42L12 16.41zM21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z';
+  const HAS_VIDEO = '[data-testid="videoPlayer"], video';
+
+  // All videos of a post, each as one file.
+  function downloadPost(article) {
+    const { postId } = postOfPlayer(article);
+    const keys = [...article.querySelectorAll('video')].map((v) => mediaKey(v.getAttribute('poster')));
+    downloader.run(postId || keys[0], async () => {
+      const found = [];
+      for (const [i, key] of (keys.length ? keys : [null]).entries()) {
+        const media = await findMedia(key, postId, keys.length > 1 ? i + 1 : null);
+        if (media && !found.includes(media)) found.push(media);
+      }
+      if (!found.length) return { error: 'noMedia' };
+      const first = found[0];
+      const title = [first.handle && `@${first.handle}`, first.text].filter(Boolean).join(' ');
+      return { item: { id: first.postId || first.key, title, blocks: found.map((m) => m.formats) } };
+    });
+  }
+
+  function makeButton(bookmarkBox, article) {
+    const box = cleanClone(bookmarkBox);
+    box.setAttribute('data-osd-x', '');
+    const button = box.querySelector('button') ?? box;
+    button.setAttribute('aria-label', t('downloadVideo'));
+    button.title = t('downloadVideo');
+    // Drop the bookmark count shown on the open post.
+    for (const n of box.querySelectorAll('span')) n.closest('div:not(:has(svg))')?.remove();
+    const path = box.querySelector('svg path');
+    if (path) {
+      path.setAttribute('d', ICON);
+      for (const extra of box.querySelectorAll('svg path ~ path')) extra.remove();
+    }
+    isolate(button, () => downloadPost(article));
+    return box;
+  }
+
+  function addButtons() {
+    for (const article of document.querySelectorAll('article')) {
+      if (!article.querySelector(HAS_VIDEO)) continue;
+      const groups = article.querySelectorAll('[role="group"]');
+      const group = groups[groups.length - 1];
+      if (!group || group.querySelector('[data-osd-x]')) continue;
+      const bookmark = group.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"]');
+      if (!bookmark) continue;
+      const bookmarkBox = bookmark.parentElement;
+      bookmarkBox.after(makeButton(bookmarkBox, article));
+    }
+  }
+
+  const style = document.createElement('style');
+  style.textContent = `
+    [data-osd-x] button:hover > div { color: rgb(29, 155, 240) !important; }
+    [data-osd-x] button:hover > div > div > div:first-child { background-color: rgba(29, 155, 240, 0.1); }`;
+  (document.head || document.documentElement).append(style);
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => watch(addButtons), { once: true });
+  else watch(addButtons);
 
   // X's own "Download video" in the player settings menu (Premium only). We take the
   // click before X sees it, so it downloads instead of opening the Premium offer.
