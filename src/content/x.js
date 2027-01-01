@@ -71,7 +71,8 @@
       if (n.tagName === 'ARTICLE') break;
     }
     const article = box.closest('article');
-    const timeLink = article?.querySelector('a[href*="/status/"] time')?.closest('a');
+    // The date link: wraps a <time> in the old web app, has an id ending in "-time" in the new one.
+    const timeLink = article?.querySelector('a[href*="/status/"] time')?.closest('a') ?? article?.querySelector('a[id$="-time"][href*="/status/"]');
     const fromArticle = postIdFromHref(timeLink?.getAttribute('href'));
     return { postId: fromArticle ?? postIdFromHref(location.pathname), index: null };
   }
@@ -136,11 +137,11 @@
     sendResponse({ ok: true });
   });
 
-  // Download button in the action bar of each post with a video, a copy of X's
-  // Bookmark button placed right after it. Logged-in X still serves the older web
-  // app, which has no player icons to hook into, so this is the main way in.
+  // Download button in the action bar of each post with a video, right after
+  // Bookmark. X serves two web apps depending on the account and browser: the old
+  // one marks its buttons with data-testid, the new one with data-engagement-action.
 
-  const { isolate, cleanClone, watch, t } = globalThis.__osd;
+  const { isolate, childOf, cleanClone, watch, t } = globalThis.__osd;
   const ICON = 'M12 16.41l-5.7-5.7 1.41-1.42L11 12.59V3h2v9.59l3.29-3.3 1.41 1.42L12 16.41zM21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z';
   const HAS_VIDEO = '[data-testid="videoPlayer"], video';
 
@@ -161,21 +162,40 @@
     });
   }
 
-  function makeButton(bookmarkBox, article) {
-    const box = cleanClone(bookmarkBox);
+  function finish(box, article) {
     box.setAttribute('data-osd-x', '');
-    const button = box.querySelector('button') ?? box;
+    const button = box.matches('button') ? box : box.querySelector('button') ?? box;
     button.setAttribute('aria-label', t('downloadVideo'));
     button.title = t('downloadVideo');
-    // Drop the bookmark count shown on the open post.
-    for (const n of box.querySelectorAll('span')) n.closest('div:not(:has(svg))')?.remove();
-    const path = box.querySelector('svg path');
-    if (path) {
-      path.setAttribute('d', ICON);
-      for (const extra of box.querySelectorAll('svg path ~ path')) extra.remove();
-    }
     isolate(button, () => downloadPost(article));
     return box;
+  }
+
+  function setIcon(svg) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', ICON);
+    svg?.replaceChildren(path);
+  }
+
+  // Old web app: a copy of the Bookmark button and its box.
+  function addOld(bookmark, article) {
+    const box = cleanClone(bookmark.parentElement);
+    // Drop the bookmark count shown on the open post.
+    for (const n of box.querySelectorAll('span')) n.closest('div:not(:has(svg))')?.remove();
+    setIcon(box.querySelector('svg'));
+    bookmark.parentElement.after(finish(box, article));
+  }
+
+  // New web app: a copy of the Share button next to Bookmark. Same look, but it
+  // never carries a count or the "already bookmarked" color.
+  function addNew(bookmark, group, article) {
+    const share = group.querySelector('button[data-engagement-action="share"]');
+    if (!share) return;
+    const button = cleanClone(share);
+    setIcon(button.querySelector('svg'));
+    const row = share.parentElement;
+    if (row.contains(bookmark)) childOf(row, bookmark).after(finish(button, article));
+    else share.before(finish(button, article));
   }
 
   function addButtons() {
@@ -184,10 +204,13 @@
       const groups = article.querySelectorAll('[role="group"]');
       const group = groups[groups.length - 1];
       if (!group || group.querySelector('[data-osd-x]')) continue;
-      const bookmark = group.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"]');
-      if (!bookmark) continue;
-      const bookmarkBox = bookmark.parentElement;
-      bookmarkBox.after(makeButton(bookmarkBox, article));
+      const old = group.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"]');
+      if (old) {
+        addOld(old, article);
+        continue;
+      }
+      const bookmark = group.querySelector('[data-engagement-action="bookmark"]');
+      if (bookmark) addNew(bookmark, group, article);
     }
   }
 
