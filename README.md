@@ -1,6 +1,6 @@
 # One Social Downloader
 
-![Version](https://img.shields.io/badge/version-2.0-red)
+![Version](https://img.shields.io/badge/version-2.1-red)
 ![Chrome](https://img.shields.io/badge/Chrome-supported-brightgreen?logo=googlechrome)
 ![Manifest](https://img.shields.io/badge/manifest-v3-green)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-yellow.svg)](LICENSE)

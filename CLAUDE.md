@@ -36,6 +36,7 @@ Keep this file current: update it when a rule or decision changes, with one date
 - X facts (2026-12-04): new X web (TanStack) puts posts inline as `media_entities2[].video_info.variants` with MP4s up to 1080p; logged-out pages work for testing.
 
 ## Log
+- 2027-01-01: v2.1 released on GitHub (first release since v1.0; v2.0 was never published).
 - 2027-01-01: X button missing on the user's Windows PC: the new X web app has no `data-testid`. Both apps supported now; checked live logged out in Helium and Brave, old app on a mock page only.
 - 2026-12-21: X fixed for the user: download button in the post action bar (after Bookmark); verified logged in on live X with Brave (1080×1920 MP4 with sound, GIF post too).
 - 2026-12-07: Pinterest download back in the "…" menu as "Download video" (user's call); verified logged in on live Pinterest (4K MP4, grid too) and X (button shows). X still broken for the user; pushed as is on request.
